@@ -1,0 +1,379 @@
+Qwill Dry Fruits — storefront with one travelling 3D pack
+Build and deliver a single-file, responsive HTML storefront for Qwill Dry Fruits using the four-section choreography below. Keep the original interaction design: the 3D carousel, circular colour reveal, pinned product story, ingredient storm, exact landing on the active shop card, and three-pack bundle builder. The five selections below are the featured range, with WW180 Cashews active on load. Keep all HTML, CSS, JavaScript and final product imagery in one file. Three.js may use the pinned CDN below. A working 2D mode must load if WebGL or the CDN fails.
+1. Import real Qwill catalog assets
+Use Qwill’s storefront as the source of truth. At build time, pull each listed product’s public Shopify product JSON (/products/{handle}.js) where available. Otherwise use its product page and gallery. Capture the exact title, handle, product URL, gallery, variant IDs, weights, prices in minor units, and purchase availability. Verify each image against the matching gallery. Use a full-resolution gallery asset where available and the listed product-page image as a fallback. The catalog snapshot is embedded in the HTML. Format amounts in INR with Intl.NumberFormat('en-IN', {style:'currency', currency:'INR'}).
+#	Hero title	Official product page	Front gallery reference	Rear/gallery reference	Stage colour
+0	American Almonds	Almond American (Regular)	Front	Back candidate	#e9d4b5
+1	WW180 Cashews	Cashew (WW180 Premium)	Front	Back candidate	#f2cd78
+2	Irani Pistachios	Pistachio (Irani)	Front	Back candidate	#cdddac
+3	Silver Raisins	Raisins (Silver)	Front	Back candidate	#e7d6a1
+4	Chilean Walnuts	Walnut Chilean (36+)	Front	Alternate gallery image, verify whether this is a back	#e4baa1
+
+
+Use Qwill’s own category imagery for the floating pieces and storm, in the same order as the five products: American Almonds, WW180 Cashews, Irani Pistachios, Silver Raisins, Chilean Walnuts. Extract transparent cutouts from these source images only as needed. Use the official Qwill wordmark from the live homepage. Preserve real pack artwork, label text, visual proportions and colour. Trim transparent padding consistently. Use the same verified front image for WebGL textures, product cards, builder previews and fly-to-cart. If a pack front is unavailable, show that product’s verified Qwill gallery photo in 2D and keep it selectable. Use no generated packages or unrelated product photos.
+
+Download and embed the verified assets at build time. Record the source URLs alongside the embedded data. Serve the hero immediately even if an optional asset fails. Keep copy specific to the product and use only confirmed pack facts. Keep any actual rear label unmodified.
+
+Intro source: Animate a brief burst of the verified nut and raisin cutouts over the default cashew gold, then reveal the official Qwill logo. Use the same intro timing and Skip control as §7. Inline CSS, Canvas or Web Animations are sufficient.
+
+3D library: use Three.js 0.160.0 from https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js. Resolve three/addons/ to https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/ for RoomEnvironment.
+2. Fonts
+Self-host the latin WOFF2 files. In the standalone file they are base64 data URIs.
+Family	Weights	Source	Role
+Archivo Black	400	Google Fonts	Display caps: hero title, section headlines, outline numbers, card names, builder headline. Class .disp: uppercase, letter-spacing −0.01em, line-height 0.92.
+Inter (variable)	100–900	Google Fonts	UI text: nav, brand wordmark (800, tracking 0.06em), buttons.
+DM Mono	400, 500	Google Fonts	Captions, the "Autoplay" label, the Skip pill, the shop caption, the builder price and the count markers.
+
+
+All four use font-display: swap. Before the pack backs are drawn on canvas, the code awaits document.fonts.load for Archivo Black 400, DM Mono 400 and 500, and Inter 700.
+3. Head, tokens and scaling
+- Head: title "Qwill Dry Fruits | Nuts & Dry Fruits"; meta description "Shop Qwill Dry Fruits. Explore almonds, cashews, pistachios, raisins and walnuts, or build your own three-pack box."; viewport width=device-width, initial-scale=1, viewport-fit=cover.
+- Colour tokens:
+  - --ink #201a20 (text)
+  - --cream #fbf6f2 (page and shop background)
+  - --dark #191a1e (builder background)
+  - --flav (the live product colour, default #f2cd78)
+- Ease token: --ease: cubic-bezier(.22,.8,.24,1).
+- Scaling:
+  - Hero unit: --u = min(100vw/1440, 100vh/900). The hero is laid out on a 1440 × 900 frame centred in the viewport.
+  - Scrolling sections use a width unit: --w = 100vw/1440.
+  - Nav unit: --n = min(100vw/1440, 1px).
+  - Section 2 uses a fixed 1440 × 900 frame (390 × 780 on phones), scaled with transform: translate(-50%,-50%) scale(k) from the centre of the viewport. Desktop k = min(vw/1440, vh/900); phone k = min(vw/390, vh/780).
+  - Below 820 px wide, a separate phone layout applies.
+- Body: overflow-x: hidden. While the intro plays, the body has class locked, which sets overflow: hidden.
+4. Layering (important)
+There is one <canvas id="gl">, the first element in <body>:
+- Styles: position: fixed; inset 0; width 100vw; height = innerHeight px; z-index: 2; pointer-events: none.
+- Every 3D pack on the page is drawn into it.
+- Section backgrounds are not positioned with a z-index, so they paint underneath the canvas.
+What sits above the canvas:
+- hero title (z 60), next button (z 60), Autoplay button (z 60)
+- nav (z 50)
+- intro (z 100)
+- section 2's front layer: a separate position: fixed element at z-index 3, described in §8
+What sits under the canvas:
+- hero counter (z 1), rings, floating bits
+- section 2's big outline number
+- everything in the shop and the builder
+The hero must not use isolation or create any other stacking context, or the title would fall under the canvas.
+5. The 3D pack
+Geometry and official textures
+Use a rounded pouch mesh with a subtly puffed front and back, sealed edges and a closed perimeter. Build its width-to-height ratio from each cropped official front photo. Wrap front and rear photos onto outward-facing surfaces without stretching or reversing their text. Match a different package silhouette when indicated by the product photo. Retain the screen-space height factor HS = 0.84. Use normalized UVs and sRGB textures, with anisotropy up to 8. On an unavailable rear image, use a clearly editorial Qwill product information panel as the reverse face, showing only verified name, weight, and available source facts. Use no fabricated barcode, certification, ingredients, or pack label. Use matching aspect ratio and anchor geometry for the CSS image fallback.
+Materials, lighting and camera
+Material: each pack has its own MeshPhysicalMaterial for the front and for the back, so each pack can fade on its own:
+- map = the product texture; changing product only swaps the map
+- transparent: true, alphaTest: 0.5, so the silhouette follows the art
+- roughness 0.45, metalness 0, clearcoat 0.5, clearcoatRoughness 0.32, envMapIntensity 0.42
+Lighting:
+- Environment: PMREMGenerator.fromScene(new RoomEnvironment(), 0.04)
+- Ambient light: white, 0.55
+- Directional key light: white, 1.1, from (−0.6, 0.9, 1.4)
+- Renderer: antialias, alpha, sRGB output, no tone mapping
+- Pixel ratio: min(devicePixelRatio, 2), or 1.75 below 820 px wide
+Shadow: each pack has a soft contact shadow behind it. It is a separate plane, 1.25 × 1.04·BH units, using a 128 × 256 canvas texture: a radial gradient centred at (64, 88) with radius 40 (rgba(30,18,40,.55) at radius 4 fading to transparent at 40), drawn with setTransform(1, 0, 0, 2, 0, 0) into 128 × 128, so it becomes an ellipse centred 176 px down that ends exactly at the canvas edges and is never cut off, with depthWrite: false and renderOrder −1:
+- Position: 32% of the pack's height lower than the pack, and 0.32·height behind it, so the soft shadow pools just under the pack.
+- Same z-rotation as the pack.
+- Width scaled by max(0.3, |cos(ry)|), so it narrows when the pack turns edge-on.
+- Opacity 0.5·opacity·shadow factor.
+Camera:
+- D = clamp(1500·min(vw/1440, vh/900), 1000, 2200)
+- PerspectiveCamera at (0, 0, D), fov = 2·atan((vh/2)/D) in degrees, near 10, far 4D
+At this fov, one world unit equals one CSS pixel at z = 0.
+
+Placing a pack from a screen-space state {x, y, h, rz, ry, rx, z, op, sx, sy, shadow} (x, y = the centre in viewport px; h = the height in px; angles in CSS degrees):
+- group position = (x − vw/2, vh/2 − y, z)
+- scale = h/BH, multiplied by sx on x and by sy on y
+- rotation order ZYX (so the CSS rotateZ(rz) rotateY(ry) order holds), with rotation = (rx·π/180, ry·π/180, −rz·π/180)
+- the pack is hidden when op ≤ 0.01
+6. Section 1 — Hero carousel (#flavors)
+- Size and background: height 100svh (minimum 300 px), overflow: hidden, background var(--flav).
+- Children, in order:
+  1. .reveal: absolute, inset 0, background var(--rv), clip-path: circle(0 at 50% 50%). This is the colour-change layer.
+  2. .rings: centred at 50% / 41%, 2200u square, repeating-radial-gradient(circle, rgba(255,255,255,.13) 0, rgba(255,255,255,.02) 40u, rgba(255,255,255,.13) 80u), masked by radial-gradient(circle, #000 0 22%, rgba(0,0,0,.55) 34%, transparent 52%).
+  3. .bits: five floating ingredient sprites.
+  4. .arc: a transparent hit area for touch swipes (touch-action: pan-y).
+  5. The next (→) button, the title (h1), the counter and the Autoplay button.
+Arc layout (3D packs drawn on the canvas)
+The arc centre is (cx, cy):
+- cx = vw/2
+- desktop: cy = heroHeight/2 − 78u
+- phone (<820 px): cy = 40% of the hero height, with u = min(vw/560, heroHeight/980) and an extra x spread of 1.02
+The slots are defined by the offset k from the centre:
+|k|	dx (u)	dy (u)	height (u)	rz (°)	ry (°)
+0	0	0	430	0	0
+1	245	24	330	4	16
+2	452	44	312	8	26
+3	660	80	296	12	34
+4	860	118	280	15	40
+
+
+- Between slots: interpolate linearly for fractional k. dx, rz and ry take the sign of k; |k| is capped at 4.
+- Depth: z = −|k|·34u.
+- Fade: opacity is 1 up to |k| = 3.3, then fades to 0 by |k| = 3.9.
+- Height: the drawn height is the slot height × u × HS (0.84).
+Pack index: a float pos (the pack index at the centre) is tweened. An integer target is the selected pack. The pack at index j has product j mod 5 and offset k = j − pos. A pool of 11 packs covers j = floor(pos) − 5 … floor(pos) + 5. The selected pack jT = round(target) is not drawn from the pool; it is the traveller (§10).
+
+Idle float, per pack: b = sin(now/4600·2π + 1.37j). y −= (0.5b + 0.5)·9u, and rz += 0.4b.
+Hero text and controls
+- Title (#title, h1, Archivo Black):
+  - Centred, top = 50% + 265u, 96u, ink colour, aria-live="polite".
+  - On desktop the size is min(96u, 760u·100/w), where w is the name's width in Archivo Black at 100px (measured on a canvas). Long names such as "IRANI PISTACHIOS" shrink so they never run into the counter. The size is set when the swap starts, on resize, and once the font has loaded.
+  - Each word is a no-wrap inline-block of per-letter spans, so a narrow screen breaks between words, never inside one.
+- Counter (#count):
+  - Archivo Black, 200u, transparent fill with a 1.5px rgba(255,255,255,.9) text stroke.
+  - Top 50% + 215u, right edge 28u inside the 1440 frame, z 1 (under the packs).
+  - Shows the product number "01"–"05".
+- Next button (#play, aria-label "Next product"):
+  - White circle, 52u, centred at 50% / 50% + 200u, shadow 0 6px 20px rgba(40,28,60,.12).
+  - Contains an 18u ink right arrow: a shaft and a chevron head, 1.9 stroke, round caps.
+  - Hover: scale 1.08 and the arrow nudges 2px right. Active: scale 0.94. Click advances one pack.
+- Autoplay toggle (#auto, advances every 3200 ms of no interaction):
+  - Position: right 40u inside the frame, top 50% + 170u.
+  - A 26 px ring (1.3px white border) holding a pause glyph (two rounded bars) or a play glyph, followed by "AUTOPLAY" in DM Mono 500, 11px, tracking 0.14em, ink.
+  - aria-pressed reflects the state. On by default (off under reduced motion).
+  - When on, it advances one pack every 3200 ms of no interaction, only while the hero is at least 60% in view and the tab is visible.
+- Floating bits (sprites, blurred 1.5px):
+  Position (x / y of the hero)	Base size (u)	Rotation	Bit
+  .12 / .20	120	−18°	0
+  .86 / .18	96	22°	2
+  .07 / .74	84	12°	3
+  .655 / .15	78	−10°	4
+  .205 / .885	70	30°	1
+  - Sizes are 1.3× on phones, and bits 1, 3 and 4 are hidden there.
+  - After the entrance, each fades from 0 to 0.6 over 900 ms (delay 300 + 90i ms).
+  - Then each drifts forever with a composite-add animation: translate (±12–14 px, −(22 + 3i) px) and rotate ±10–12° and back, over 7000 + 900i ms, ease-in-out.
+Changing product (measured frame by frame from the reference)
+Drag (mouse or touch, pointer events on .arc, which has touch-action: pan-y so vertical swipes still scroll the page):
+- Start: pointerdown (primary button) records the start x and the current pos. The drag only begins once the pointer has moved more than 6px horizontally. At that point the running tween stops, the pointer is captured, and body.dragging is set (cursor grabbing, no text selection).
+- While dragging: pos = pos0 − dx/slotPx, where slotPx = 245u × the x spread. The packs follow the pointer live along the arc, and every arc rule (scale, tilt, depth, fade) applies at the fractional position.
+- Velocity: the code keeps a smoothed velocity in slots per ms (each new sample lerped in at 0.4).
+- Release: the packs snap to round(pos + clamp(v·220, −2, 2)), so a flick carries on by up to two extra packs. The snap goes through goTo over max(380, 650·min(1, |to − pos| + 0.35)) ms with the glide curve. The product change (colour circle, title, counter) fires on release if the centre product changed.
+- Cancel: a pointercancel (such as the browser taking over a vertical scroll) snaps the same way unless the packs are already within 0.02 of a slot.
+- Autoplay is paused while a drag is in progress, and every move counts as interaction.
+Tap or click (a press that moved 6px or less): raycast from the point against the visible 3D packs. Hitting a pack k slots away runs goTo(target + k).
+
+Other controls: the → next button and the → key run +1; the ← key runs −1. The arrow keys only work while the hero is at least half in view.
+
+Cursor (mouse only): a pointer over a pack (raycast on mousemove), grab elsewhere on the hero, grabbing while dragging.
+
+Slide: pos tweens to the new target over 650 ms, plus 160 ms per extra slot, with cubic-bezier(.25,.75,.2,1) solved per frame. This curve is fitted to the reel: half the distance in about 130 ms, then a long, soft glide to rest.
+
+At 12% of the slide:
+- Colour reveal (feathered circle):
+  - .reveal gets --rv = the new colour.
+  - Its product-image (with the -webkit- prefix) is set every frame to radial-gradient(circle at cx cy, #000 (r − f), transparent r), where r = R·ease(t), the feather f = max(60px, 0.35r), and R = 1.45 × the distance from the arc centre to the farthest hero corner.
+  - It runs over 420 ms with the same glide curve, driven from the frame loop.
+  - When it finishes, --flav = the new colour (so section 2 changes too), --rv resets to transparent and the clip path is cleared. A new click finishes any running reveal at once.
+- Title letter-rise with fade:
+  - Old letters move to −110% and fade to 0 over 300 ms, cubic-bezier(.45,0,.75,.3), staggered 11 ms per letter.
+  - New letters rise from +110% and fade from 0 over 620 ms, cubic-bezier(.22,1,.36,1), with a 120 ms delay plus 22 ms per letter.
+  - The direction flips when going backwards.
+- Counter, soft crossfade:
+  - Out: drifts up 10px and fades over 220 ms, cubic-bezier(.5,0,.75,0).
+  - The text swaps 60 ms later.
+  - In: rises from 14px below and fades up over 380 ms, cubic-bezier(.22,1,.36,1). Both use the CSS translate property.
+Smooth scrolling (desktop mouse or trackpad only):
+- Wheel events are intercepted (non-passive, preventDefault) and added to a target scroll position, clamped to the page height.
+- Each frame, the page glides toward the target: current += (target − current)·(1 − e^(−dt/120 ms)), followed by scrollTo. It stops within 0.5 px.
+- It is skipped for ctrl+wheel, sideways wheel, touch devices, reduced motion and while the intro locks the body.
+- A key press or pointer press hands control back to native scrolling.
+Also on every product change:
+- The shop card of that product gets class live, which hides its flat sprite because the 3D pack sits there.
+- If section 2 is on step 04, its headline fades to the new product name.
+7. Intro → hero entrance
+- Intro layer (#intro): fixed, inset 0, z 100, background #f2cd78. The inline ingredient burst fills the intro layer.
+- Skip pill: top 28u, right 36u, 38px tall, 18px side padding, radius 99px, white at 85% with an 8px backdrop blur, DM Mono 500 12px, tracking 0.12em, uppercase "Skip intro". Clicking it enters the hero at once.
+- Playback: play the inline ingredient burst immediately after the intro is ready. Treat 0.55–4.6 s as the original cue range, giving the burst a maximum duration of 4.05 s. On completion or asset failure, switch to cream and pop the official Qwill logo from scale 0.72 / opacity 0 to 1.04 at 70% to 1 over 380 ms. Hold for 650 ms, then enter the hero. Skip cancels the animation, hides the intro and unlocks the page immediately.
+- Failsafe: if the hero hasn't been entered after 9 s, enter it.
+Hero entrance:
+- The intro hides and the body unlocks.
+- The nav slides from −110% to 0 over 900 ms, cubic-bezier(.22,.9,.24,1).
+- The rings fade and scale from 0.85 to 1 over 1100 ms ease-out.
+- The next button, counter and Autoplay fade in over 600 ms at delays of 500, 620 and 740 ms.
+- pos tweens from −2.6 to 1 over 1700 ms with cubic-bezier(.16,1,.3,1), so all the packs sweep in from the right and land softly along the arc.
+- Autoplay waits 3200 ms after any interaction.
+- The bits start drifting.
+- The starting product is WW180 Cashews (index 1, counter "02").
+8. Section 2 — "Inside" (#inside), pinned, with the pack flipping
+Structure:
+- The section is 500vh tall with background var(--flav).
+- .pin is position: sticky; top 0; height 100svh; overflow hidden. It holds:
+  - .in-dark: an overlay of #120d16 at opacity 0, used for the storm.
+  - The back frame (1440 × 900, scaled), which holds the outline step number .in-num and an empty placeholder box #inBar. The 3D pack is drawn into that box's screen rectangle.
+    - .in-num: Archivo Black 428px, left 510 / top 240 / width 640, centred, transparent with a 1.6px white stroke.
+    - #inBar: left 631.5, top 165.5, 397.1 × 583 (the original 330 × 694 box, scaled to this pack's proportions and HS, kept centred).
+- Front layer: a separate element after the section, #inFront, position: fixed, 100vw × 100svh, z 3, pointer-events: none. A sticky element is its own stacking context, so it cannot rise above the canvas; this fixed layer can.
+  - Each frame, its transform is translateY(pinY), where pinY = section top if that is > 0; otherwise section bottom − vh if the bottom is above the viewport bottom; otherwise 0. That reproduces sticky.
+  - It is only visible while the section intersects the viewport.
+  - It holds a second 1440 × 900 scaled frame and the storm layer:
+    - Headline .in-head: Archivo Black 88px, ink, line-height 0.93, left 40 / top 300.
+    - Step icons .in-icons: left 1292 / top 310, a 4px grid of four 66px circles with a 1.5px white border and 26px line icons (leaf, four grains, heart, bolt; aria-labels "Step 1: meet the selection" … "Step 4: selected product"). The active one is filled cream with ink icons. The icons take pointer events; clicking one smooth-scrolls to the middle of that step.
+    - Caption .in-cap: DM Mono 14px, tracking 0.14em, uppercase, dark ink, right-aligned at right 42 / top 596.
+Scroll mapping: p = clamp(−sectionTop/(sectionHeight − vh)).
+- Steps: step = floor(min(p, 0.759)/0.19), giving 4 steps.
+- Storm: q = clamp((p − 0.76)/0.24).
+Steps:
+Step	Headline	Caption	Pack angle (ry)
+01	MEET THE / SELECTION	Product name and verified variety or origin, when available.	0° (front)
+02	INSIDE / THE PACK	Selected weight and any verified ingredient details.	180° (back or information panel)
+03	SNACK. / SHARE. / BAKE.	Product-specific serving ideas, such as a snack bowl, baking or breakfast.	360° (front)
+04	Selected product name, wrapping between words	Selected weight and price in INR.	720° (front)
+
+
+The flip (measured from the reference):
+- Trigger: each step change starts a time-based tween, not scroll-scrubbed, from the current angle to the step's angle.
+- Duration: 720 ms per 180° (clamped to 0.4–2 half turns), with a sine ease-in-out: −(cos(πt) − 1)/2. The pack is edge-on at the midpoint.
+- Text change: at 38% of min(duration, 720 ms), the headline, outline number and caption each do the soft crossfade: drift up 10px and fade over 240 ms, swap 40 ms later, then rise from 14px below and fade in over 460 ms.
+- Pose in section 2: rz = 14° (the top leans right), plus a bob of sin(now/2600·2π)·6 px on y. The shadow factor is 1.
+Storm (q from 0 to 1, between section 2 and the shop):
+- The front frame fades as 1 − clamp(4q). The outline number fades the same way. .in-dark opacity = clamp(3.5q)·0.42.
+- The pack keeps spinning: ry += 720°·q.
+- 20 sprite pieces fly out in a single wave. There's no looping: each piece flies out once.
+  - All pieces use the selected product’s category imagery, with varied scale and rotation.
+  - Each piece has a seeded random angle a, phase ph = i/20 (+ up to 0.03), spin of ±360°, and size factor 0.7–1.4.
+  - s = clamp((q − 0.45·ph)/0.55). A piece is hidden while s is 0 or 1.
+  - R = 0.55·hypot(vw, vh); base size = 0.085·min(vw, vh)
+  - radius = (0.06 + s^1.5·0.95)·R
+  - position = centre + (cos a·radius, sin a·radius·0.8)
+  - scale = (0.2 + 1.7s)·size
+  - rotation = spin·s
+  - opacity = sin(πs)·clamp(5q)·clamp(6(1 − q))
+  - Hidden at q ≤ 0, at q ≥ 1, and under reduced motion.
+9. Section 3 — Grab a product (#shop)
+Layout:
+- Background cream. Padding 96w / 39w / 80w.
+- Headline "SHOP THE / SELECTION": Archivo Black 94w, line-height 0.86. It reveals line by line: each line slides up from 105% inside an overflow clip over 1 s with --ease, with the second line delayed 80 ms, triggered once at 18% visibility.
+- Caption "Pick a favourite or build a box with three packs.": DM Mono 15.5w, line-height 1.42, absolute at left 1128w / top 132w. It fades up 24px over 1 s.
+- Cards: a 5-column grid with 18w gaps, margin-top 24w, perspective 1200px.
+  - Each card is 390w tall, radius 22w, background = the product colour, transform-style: preserve-3d.
+  - The name is in Archivo Black 30.5w, colour dark ink, centred at top 26w, with the product name wrapping between words.
+  - The pack sprite .pk is 145.9w × 214.2w, centred at top 124.4w, translateZ(30px), with a drop shadow of 12w blur.
+  - The add button is a 44w circle (minimum 34px), dark, with a 2px white ring and a "+" icon, at bottom-right 16w / 15w, translateZ(40px). Hover: scale 1.1.
+  - The cards fade up in a stagger of 80 ms each.
+Interactions:
+- Tilt (fine pointers only): translateY(−8px) rotateX(−y·12°) rotateY(x·12°), where x and y are the pointer position inside the card (−0.5 to 0.5). The shadow becomes 0 24px 40px −18px rgba(40,30,20,.35) and the transition is .15s. Leaving the card resets it.
+- Press: scale 0.97 while the pointer is down.
+- Click a card's pack: a squash "poke" over 500 ms: (1.06, 0.93) at 30%, (0.97, 1.04) at 60%, then back to normal. On the live card, the squash is applied to the 3D pack's scale.
+- "+": adds one pack of the selected variant to the cart (badge +1) with the fly-to-cart animation from the card's pack (§11). Its aria-label is "Add <name> to the cart".
+10. The traveller: one pack, hero → section 2 → its card
+Every frame, the selected pack jT is placed from three anchor states:
+- A (hero): its arc state at k = jT − pos, including the idle float.
+- B (section 2): the centre and height of #inBar's current bounding rectangle. rz 14°, ry = the flip angle plus the storm spin, plus the bob.
+- C (card): the centre and height of that product’s card .pk rectangle (this follows the card's hover transform).
+  - rz = 0, ry = the nearest whole turn of B's angle + tiltX·14°, rx = −tiltY·14°, z = 30, shadow 0.7.
+Blending between them:
+- p1 = clamp(1 − sectionTop/vh) for section 2 coming up the viewport.
+- p3 = clamp((vh − shopTop)/(0.7vh)) for the shop coming up after the pin releases.
+- State = A, then lerp(A, B, easeInOut(p1)) when p1 > 0, then lerp(B, C, easeInOut(p3)) when p3 > 0. Every field (x, y, h, rz, ry, rx, z, op, shadow) is interpolated linearly.
+Effects during the journey:
+- While p1 rises, the other hero packs fade: opacity × (1 − clamp(1.6·p1)).
+- On phones, the first time p3 rises above 0 the cards strip scrolls smoothly to centre the selected card.
+- On the live card the flat sprite is hidden (.gl .card.live .pk { visibility: hidden }), so the 3D pack sits exactly in its place and stays there.
+11. Section 4 — Build your 3 pack (#range)
+Layout:
+- Background #191a1e, cream text, min-height 100svh, overflow hidden.
+- Padding: top max(92w, (100vh − 540w)/2), sides 50w, bottom 100w.
+- Headline "BUILD YOUR / [3]-PACK / BOX": Archivo Black 72.5w, line-height 0.93, line-by-line reveal. The "3" sits in a cream rounded box, 74w × 72w, radius 14w, dark text, 0.86em.
+- Glow: a circle 600w across at left 740w, top = the padding top − 80w.
+  - Background radial-gradient(circle, var(--g) 0, color-mix(in srgb, var(--g) 50%, transparent) 32%, transparent 68%).
+  - --g = the last-picked product colour at 0.72 alpha (default #e4baa1 at 0.72 alpha).
+  - It pulses from opacity 0.55 to 1 over 600 ms on every change.
+- Slots: three slots in the glow at (50.2%, 37%), (34.8%, 59.3%) and (64.8%, 59.3%), each 170w × 240w.
+  - An empty slot shows a 48w dark "×" button with a 2px cream ring.
+  - A filled slot shows the pack sprite (111w × 163w, drop shadow 14w), rising from −40w / scale 0.8 over 550 ms. The "×" moves up 108w and scales to 0.85; clicking it removes that pack.
+- Thumbnails: a row of five, 24w gap, margin-top 36w. Each has:
+  - a 107w square in the product colour with the sprite (43.5w × 63.8w), lifting 4px on hover
+  - the name in Inter 800 at 11w, uppercase
+  - a 24w ring that shows ✓ for one in the pack, or a count for more than one
+  - Clicking a thumbnail adds that product to the first empty slot.
+- Buy button (#buy), below the thumbnails:
+  - A cream pill, 54w tall (minimum 44px), Inter 700 16w (minimum 14px), with the price the current total of the chosen variants in INR, in DM Mono 500 at readable contrast.
+  - Disabled at 0.38 opacity, with the label "Pick N more", until all 3 slots are full.
+  - Clicking it:
+    1. The three slot packs fly into the basket one after another.
+    2. 60 ms later the pack empties, and the button shows "Added to cart" on a #e4baa1 background at full opacity for 1600 ms.
+    3. Then it returns to "Pick 3 more", so another pack can be built and added.
+  - Each item lands on the badge on the nav basket chip (18px dark pill, DM Mono 10.5px). The badge pops in from scale 0 and bounces from 1.5 to 1 over 350 ms. A three-pack box counts as one grouped item in the preview basket and a single pack counts as one item.
+Fly to cart:
+1. For each source pack image, a fixed-position copy is made at the source's exact rectangle. It uses the same official pack image, object-fit: contain, z 70, pointer-events: none, and a drop shadow of 0 10px 14px rgba(0,0,0,.25).
+2. The copy flies over 900 ms (cubic-bezier(.5,0,.2,1), staggered 120 ms per pack) along three keyframes, aimed at the basket chip's centre (d = basket centre − source centre):
+   Keyframe	Position	Scale	Rotation	Opacity
+   Start	0	1	0°	1
+   45%	40% of d, lifted by min(160, 0.35·|dy| + 60) px	0.45 + k	−10°	1
+   End	d	k = min(0.2, 30px / source height)	−18°	0.15
+3. As each copy lands, it is removed and the basket bumps (scale 1 → 1.18 → 1 over 320 ms). After the last one, the cart count updates.
+4. Under reduced motion, the count updates with no flight.
+Starts full: the first time the section is 30% in view, if the visitor hasn't touched the pack yet, it fills with the selected product, then the next two, at 250, 410 and 570 ms.
+Product details and basket
+Keep the main page at four sections. Give each shop card a separate product-name link that opens an in-page product detail panel with a shareable hash route, official gallery, description, weight/variant selection, quantity, price and stock status. Keep the pack poke and add button separate. The add button adds directly when there is one purchasable variant, or opens the selector when a choice is needed. Keep sold-out items browsable and disable purchasing unavailable variants.
+
+The basket chip opens a working drawer with item names, variant weights, thumbnails, quantity controls, removal, grouped three-pack boxes and subtotal. Persist the basket on the device. The three-pack total is the sum of the selected variant prices. Show savings only if supplied by an active Qwill offer that is valid for that exact combination. For verified available Shopify variant IDs, use the live store cart permalink with every quantity combined by variant ID, and make clear that checkout happens on Qwill’s store. If IDs or checkout handoff are unavailable, provide the working preview basket and clearly label checkout availability. Never simulate a successful payment or confirmed order.
+12. Nav
+- Nav: fixed, z 50, 94n tall, padding 0 37n 0 42n. Ink colour, which turns to cream on the builder.
+- Left: the official Qwill wordmark with accessible name “Qwill Dry Fruits”.
+- Centre: a frosted pill with a 1.5px white border, white at 8%, 10px backdrop blur, 5n padding, holding four links: Explore, Inside, Shop, Build a Box (14.5n, 500; 600 when active).
+  - A white highlight slides under the active link: left and width animate over 0.5s with --ease.
+  - The active link is the last section whose top is above 35% of the viewport.
+  - Over the shop, the pill uses an ink border at 14% and white at 35% (class .light). Over the builder, the whole nav goes .dark: cream text, the mark inverted, and a “Build a box” CTA in #e4baa1.
+- Right:
+  - an offer chip only when Qwill has a verified active offer
+  - a basket chip (44 × 37n) with the cart badge
+  - an ink "Build a box" pill (37n, 14.5n, 600)
+- No other nav items.
+13. Phone layout (< 820 px) and other sizes
+- Nav: 64px tall; the pill moves to a fixed bottom bar (bottom 14px + safe area, white at 55%), links 34px tall; any offer chip is hidden.
+- Hero:
+  - Title at bottom 120px + safe area, clamp(40px, 12.5vw, 64px), wrapping between words.
+  - Counter at top 76 / right 14, 56px.
+  - Autoplay at top 142 / right 16.
+  - Next button 48px, placed above the title.
+  - Title size = min(clamp(40px, 12.5vw, 64px), (vw − 36)·100/w), where w is the longest word's width at 100px. Long names always fit the screen.
+  - Rings 1500px across with 30/60px bands.
+- Section 2: a 390 × 780 frame.
+  - Headline left 16 / top 84, 40px.
+  - Outline number centred at top 250, 210px.
+  - Pack box left 98.9 / top 226.9, 192.2 × 282.2.
+  - Icons in a centred row of 52px at bottom 118.
+  - Caption centred at bottom 80, 11.5px.
+- Shop:
+  - Headline 62px.
+  - The caption flows under it (13.5px).
+  - The cards become a horizontal snap strip: each 68vw (maximum 300px), min(108vw, 440px) tall, radius 18; pack 31% × 60% at top 28%; "+" 44px.
+- Builder:
+  - Headline 44px.
+  - The glow becomes a centred square, min(100%, 360px).
+  - Slots 90 × 130 with 52 × 110 packs.
+  - Thumbnails share the full width at 18.4% each.
+  - The buy button is full width.
+- ≤ 359 px:
+  - The wordmark is hidden.
+  - Pill links get 11px padding at 13px.
+  - Thumbnail labels are 8px.
+  - The builder headline is 40px; the glow is 88% wide.
+- Phone landscape: the title is at bottom 12px, 36px; the next button sits under the arc; the counter is 40px.
+- Desktop-width but short (≥ 820 px wide, ≤ 560 px tall): the counter moves to top 72 / right 24 at 52px, and Autoplay to top 136 / right 26.
+- 3D on phones: it works the same way; the canvas pixel ratio is capped at 1.75.
+14. Reduced motion
+prefers-reduced-motion: reduce turns off all CSS animations and transitions and skips the intro entirely: the hero enters at once on WW180 Cashews. It also:
+- turns Autoplay off
+- makes product changes instant (no slide or reveal)
+- removes the idle float and the bob
+- makes the section 2 flips instant
+- hides the storm pieces and stops the storm spin
+- makes the bits static at 0.55 opacity
+- makes smooth scrolling instant
+15. Acceptance checklist
+1. The short Qwill ingredient intro leads into the logo and carousel sweep. Skip, playback failure, and reduced-motion mode all allow immediate access to the storefront.
+2. Seven 3D packs sit on the arc with real perspective, a soft shadow and a gentle float. The centre pack is the largest.
+3. Dragging the arc (it follows the pointer, flicks carry on), clicking any pack or pressing the → button slides the arc with a fast start and a soft 650 ms glide to rest, with a feathered colour circle growing from behind the centre pack and the title rising and fading in letter by letter. The counter shows 01–05.
+4. Autoplay advances every 3.2 s and can be paused.
+5. Scrolling down (gliding on desktop) lifts the centre pack into section 2 while the others fade.
+6. Step changes follow the specified angles with soft sine easing. The reverse shows the official rear image or information panel, and step 04 shows the product name.
+7. The storm darkens the page while one wave of 20 ingredient pieces flies outward once and the pack spins.
+8. The pack lands on exactly its own product’s card, follows the card's tilt and squashes when clicked. Every other card shows its flat sprite.
+9. The builder starts with three packs (the selected product plus the next two). × removes a pack and thumbnails add packs. A card's "+" flies its pack into the basket. Add to cart flies all three packs into the basket, empties the pack for a new pick, and the badge counts items.
+10. There is no horizontal scroll at any width, and nothing overlaps or is cut off at 1440 × 900, 390 × 844, 320 px, 844 × 390 or 768 × 1024.
+11. Product, category and logo assets are embedded from verified Qwill sources. Font files load from their embedded data. The pinned Three.js module may load from jsDelivr. The site remains shoppable in 2D if it fails.
+12. Every card and cart line uses the matching official product image, variant, weight and INR price. The box total matches its three selections and cart quantity changes update the subtotal.
+16. Readable colours on every stage
+Use accessible text, UI and focus contrast over every live background. The five stage backgrounds use dark foregrounds by default, with the nav switching to cream over the dark builder. Keep light text on the numbered outline decorative only. Check the intro Skip button, carousel controls, step icons, shop card labels, prices, and the builder CTA at rest, hover, focus, disabled and during a colour reveal. Use visible focus indicators and semantic controls. Support arrow keys on the carousel and preserve native vertical touch scrolling.

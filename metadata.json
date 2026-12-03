@@ -1,0 +1,6 @@
+{
+  "name": "Qwill Dry Fruits | Nuts & Dry Fruits",
+  "description": "Shop Qwill Dry Fruits. Explore almonds, cashews, pistachios, raisins and walnuts, or build your own three-pack box.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

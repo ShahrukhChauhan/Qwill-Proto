@@ -1,0 +1,136 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Authenticated user storefront preferences and persistent basket state.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Authenticated Firebase user UID."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 100,
+          "description": "Display name from Google Sign-In."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160,
+          "description": "Verified Google account email (PII)."
+        },
+        "selectedProductIndex": {
+          "type": "integer",
+          "description": "Active featured product index (0-4)."
+        },
+        "cartSingleItems": {
+          "type": "array",
+          "description": "Bounded array (max 20) of single-pack basket entries."
+        },
+        "cartBoxes": {
+          "type": "array",
+          "description": "Bounded array (max 20) of custom 3-pack box basket entries."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of initial profile creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest update."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "selectedProductIndex",
+        "cartSingleItems",
+        "cartBoxes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavedBox": {
+      "title": "SavedBox",
+      "description": "A user-saved three-pack Qwill Dry Fruits box configuration.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Document identifier."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase UID."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "User-provided name for the saved 3-pack box."
+        },
+        "productIndices": {
+          "type": "array",
+          "description": "Exactly 3 product indices (0-4)."
+        },
+        "variantIds": {
+          "type": "array",
+          "description": "Exactly 3 Shopify variant IDs."
+        },
+        "totalMinor": {
+          "type": "integer",
+          "description": "Sum of the 3 variant prices in minor INR units."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "label",
+        "productIndices",
+        "variantIds",
+        "totalMinor",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserAccount"
+      },
+      "description": "Owner-isolated user profile, active selection, and persistent basket."
+    },
+    "/users/{userId}/savedBoxes/{boxId}": {
+      "schema": {
+        "$ref": "#/entities/SavedBox"
+      },
+      "description": "Owner-isolated saved custom three-pack boxes."
+    }
+  }
+}
